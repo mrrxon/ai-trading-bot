@@ -1,0 +1,57 @@
+# 🃏 Telegram Blackjack — Multiplayer Mini App
+
+Telegram bot + Mini App ko'rinishidagi multiplayer Blackjack o'yini. Bir stolda 5 tagacha o'yinchi,
+real vaqtda (WebSocket) o'ynaladi. Barcha o'yin mantiqi serverda — mijoz faqat buyruq yuboradi.
+
+## Imkoniyatlar
+- Stol yaratish, 5 harfli kod yoki Telegram havolasi orqali do'stlarni taklif qilish
+- Hit / Stand / Double, Blackjack 3:2, diler 17 da to'xtaydi (S17), dilerning yopiq kartasini tekshirish (peek)
+- 6 kolodali "shoe", kriptografik aralashtirish, 75% dan keyin qayta aralashtirish
+- Tikish (15 s) va navbat (25 s) taymerlari, vaqt tugasa avtomatik Stand
+- Telegram `initData` imzosi serverda tekshiriladi (soxta foydalanuvchi kira olmaydi)
+- Virtual chiplar (boshlang'ich 1000), chiplar tugasa soatiga bir marta bonus
+- Telegram mavzusi (dark/light), haptic feedback, BackButton
+- Uzilib qolsa avtomatik qayta ulanish
+
+## Ishga tushirish
+1. [@BotFather](https://t.me/BotFather) da bot yarating va tokenni oling.
+2. Sozlamalar:
+   ```bash
+   cd blackjack-miniapp
+   cp .env.example .env   # BOT_TOKEN va WEBAPP_URL ni kiriting
+   npm install
+   npm start
+   ```
+3. Mini App uchun **HTTPS** manzil kerak. Lokal sinash uchun:
+   `npx localtunnel --port 3000` yoki `cloudflared tunnel --url http://localhost:3000`
+   va chiqqan URL'ni `WEBAPP_URL` ga yozing.
+4. Botga `/start` yuboring → "🎮 O'ynash".
+
+### Telegram'siz sinash
+```bash
+npm run dev   # DEV_MODE=1
+```
+`http://localhost:3000` ni ikkita brauzer oynasida oching — har biri alohida o'yinchi.
+⚠️ Prod serverda `DEV_MODE=0` bo'lsin.
+
+### Testlar
+```bash
+npm test
+```
+
+## Tuzilma
+```
+src/game.js     — o'yin mantiqi (Shoe, Room, to'lovlar)
+src/server.js   — Express + WebSocket server, xonalar
+src/auth.js     — Telegram initData tekshiruvi
+src/wallet.js   — chip balanslari (data/balances.json)
+src/bot.js      — /start, /help, menyu tugmasi (long polling)
+public/         — Mini App (HTML/CSS/JS, build kerak emas)
+```
+
+## Deploy
+Har qanday Node.js 18+ hosting (Railway, Render, Fly.io, VPS + nginx). WebSocket `/ws` yo'lida ishlaydi,
+reverse proxy'da `Upgrade` sarlavhalarini o'tkazing. Bitta process ishlatilsin (xonalar xotirada saqlanadi).
+
+> Chiplar virtual va hech qanday real pul qiymatiga ega emas. Haqiqiy pulga o'yin qilish
+> ko'p mamlakatlarda litsenziya talab qiladi va Telegram qoidalari bilan cheklangan.

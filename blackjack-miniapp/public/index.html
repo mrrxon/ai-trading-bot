@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Blackjack</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- LOBBY -->
+    <section id="lobby" class="screen">
+      <div class="logo">
+        <div class="logo-cards"><span class="mini-card">A♠</span><span class="mini-card red">K♥</span></div>
+        <h1>Blackjack</h1>
+        <p class="muted">Do'stlaringiz bilan multiplayer</p>
+      </div>
+      <div class="balance-box">
+        <span class="muted">Balans</span>
+        <b id="lobbyBalance">—</b>
+        <span class="chip-icon">●</span>
+      </div>
+      <button id="createBtn" class="btn primary big" disabled>➕ Yangi stol yaratish</button>
+      <div class="join-row">
+        <input id="codeInput" maxlength="5" placeholder="Stol kodi" autocomplete="off" autocapitalize="characters" />
+        <button id="joinBtn" class="btn" disabled>Kirish</button>
+      </div>
+      <button id="bonusBtn" class="btn ghost hidden">🎁 Bonus chiplar olish</button>
+      <p id="connStatus" class="muted small">Ulanmoqda…</p>
+    </section>
+
+    <!-- TABLE -->
+    <section id="table" class="screen hidden">
+      <header class="topbar">
+        <button id="leaveBtn" class="icon-btn" aria-label="Chiqish">←</button>
+        <div class="room-info">
+          <span class="muted small">Stol</span>
+          <b id="roomCode">-----</b>
+        </div>
+        <button id="shareBtn" class="btn small">📨 Taklif qilish</button>
+      </header>
+
+      <div class="felt">
+        <div class="dealer">
+          <div class="label">Diler <span id="dealerValue" class="badge hidden"></span></div>
+          <div id="dealerCards" class="cards"></div>
+        </div>
+
+        <div class="center">
+          <div id="statusText" class="status">Tikishlarni qiling</div>
+          <div class="timer"><div id="timerBar"></div></div>
+          <div class="rules muted small">Blackjack 3:2 · Diler 17 da to'xtaydi</div>
+        </div>
+
+        <div id="others" class="others"></div>
+        <div id="mySeat" class="my-seat"></div>
+      </div>
+
+      <footer class="controls">
+        <div id="betControls" class="hidden">
+          <div class="chips">
+            <button class="chip c10" data-amount="10">10</button>
+            <button class="chip c25" data-amount="25">25</button>
+            <button class="chip c100" data-amount="100">100</button>
+            <button class="chip c500" data-amount="500">500</button>
+          </div>
+          <div class="row">
+            <button id="clearBetBtn" class="btn">Tozalash</button>
+            <button id="readyBtn" class="btn primary">Tarqatish ▶</button>
+          </div>
+        </div>
+        <div id="actionControls" class="row hidden">
+          <button id="hitBtn" class="btn primary">Hit</button>
+          <button id="standBtn" class="btn">Stand</button>
+          <button id="doubleBtn" class="btn">Double</button>
+        </div>
+        <div id="waitControls" class="wait muted hidden"></div>
+        <div class="foot-balance">Balans: <b id="tableBalance">—</b> <button id="bonusBtn2" class="link hidden">🎁 Bonus</button></div>
+      </footer>
+    </section>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

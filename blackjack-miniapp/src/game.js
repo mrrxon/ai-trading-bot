@@ -1,0 +1,483 @@
+'use strict';
+const crypto = require('crypto');
+
+const SUITS = ['♠', '♥', '♦', '♣'];
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+const MAX_PLAYERS = 5;
+const MIN_BET = 10;
+const MAX_BET = 5000;
+const BET_TIME_MS = 15000;
+const TURN_TIME_MS = 25000;
+const RESULT_TIME_MS = 6000;
+const DEALER_STEP_MS = 800;
+
+class Shoe {
+  constructor(decks = 6) {
+    this.decks = decks;
+    this.shuffle();
+  }
+
+  shuffle() {
+    this.cards = [];
+    for (let d = 0; d < this.decks; d++) {
+      for (const s of SUITS) for (const r of RANKS) this.cards.push({ r, s });
+    }
+    // Fisher–Yates, kriptografik tasodifiy sonlar bilan
+    for (let i = this.cards.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(i + 1);
+      [this.cards[i], this.cards[j]] = [this.cards[j], this.cards[i]];
+    }
+    this.cutCard = Math.floor(this.cards.length * 0.25);
+  }
+
+  needsShuffle() {
+    return this.cards.length <= this.cutCard;
+  }
+
+  draw() {
+    if (this.cards.length === 0) this.shuffle();
+    return this.cards.pop();
+  }
+}
+
+function cardValue(card) {
+  if (card.r === 'A') return 11;
+  if (['K', 'Q', 'J'].includes(card.r)) return 10;
+  return Number(card.r);
+}
+
+function handValue(cards) {
+  let total = 0;
+  let aces = 0;
+  for (const c of cards) {
+    total += cardValue(c);
+    if (c.r === 'A') aces++;
+  }
+  while (total > 21 && aces > 0) {
+    total -= 10;
+    aces--;
+  }
+  return { total, soft: aces > 0 };
+}
+
+function isBlackjack(cards) {
+  return cards.length === 2 && handValue(cards).total === 21;
+}
+
+/**
+ * Bitta stol (xona). Barcha o'yin holati server tomonda saqlanadi —
+ * mijoz faqat buyruq yuboradi, natijani esa server hisoblaydi.
+ *
+ * wallet: { get(userId) -> number, add(userId, delta) -> number }
+ * onChange: (room) => void   — holat o'zgarganda chaqiriladi
+ */
+class Room {
+  constructor(id, wallet, onChange, opts = {}) {
+    this.id = id;
+    this.wallet = wallet;
+    this.onChange = onChange;
+    this.timing = {
+      bet: opts.betTimeMs ?? BET_TIME_MS,
+      turn: opts.turnTimeMs ?? TURN_TIME_MS,
+      result: opts.resultTimeMs ?? RESULT_TIME_MS,
+      dealerStep: opts.dealerStepMs ?? DEALER_STEP_MS,
+    };
+    this.shoe = new Shoe(6);
+    this.players = []; // seat tartibida
+    this.phase = 'betting'; // betting | playing | dealer | results
+    this.dealer = [];
+    this.turnIndex = -1;
+    this.deadline = null;
+    this.timer = null;
+    this.round = 0;
+    this.log = [];
+  }
+
+  // ---------- yordamchi ----------
+  getPlayer(userId) {
+    return this.players.find((p) => p.id === userId);
+  }
+
+  emit() {
+    this.onChange(this);
+  }
+
+  addLog(text) {
+    this.log.push({ t: Date.now(), text });
+    if (this.log.length > 30) this.log.shift();
+  }
+
+  setTimer(ms, fn) {
+    clearTimeout(this.timer);
+    this.deadline = ms ? Date.now() + ms : null;
+    this.timer = ms ? setTimeout(fn, ms) : null;
+  }
+
+  destroy() {
+    clearTimeout(this.timer);
+  }
+
+  isEmpty() {
+    return this.players.length === 0;
+  }
+
+  // ---------- o'yinchilar ----------
+  join(user) {
+    const existing = this.getPlayer(user.id);
+    if (existing) {
+      existing.connected = true;
+      existing.leaving = false;
+      existing.name = user.name;
+      return existing;
+    }
+    if (this.players.length >= MAX_PLAYERS) throw new Error('Stol to\'la (maksimum 5 o\'yinchi)');
+    const used = new Set(this.players.map((p) => p.seat));
+    let seat = 0;
+    while (used.has(seat)) seat++;
+    const p = {
+      id: user.id,
+      name: user.name,
+      seat,
+      bet: 0,
+      cards: [],
+      status: 'idle', // idle | playing | stand | bust | blackjack | done
+      result: null,
+      payout: 0,
+      connected: true,
+      leaving: false,
+    };
+    this.players.push(p);
+    this.players.sort((a, b) => a.seat - b.seat);
+    this.addLog(`${user.name} stolga o'tirdi`);
+    return p;
+  }
+
+  leave(userId) {
+    const p = this.getPlayer(userId);
+    if (!p) return;
+    if (this.phase === 'betting') {
+      if (p.bet > 0) this.wallet.add(p.id, p.bet); // tikilgan pulni qaytarish
+      this.removePlayer(p);
+      this.maybeStartDeal();
+    } else if (p.bet > 0 && p.status !== 'idle') {
+      // raund davomida: tikish yo'qotiladi, raund oxirida o'chiriladi
+      p.leaving = true;
+      p.connected = false;
+      if (this.phase === 'playing' && this.currentPlayer() === p) this.stand(p.id);
+    } else {
+      this.removePlayer(p);
+    }
+    this.emit();
+  }
+
+  disconnect(userId) {
+    const p = this.getPlayer(userId);
+    if (!p) return;
+    p.connected = false;
+    if (this.phase === 'betting') {
+      this.leave(userId);
+      return;
+    }
+    p.leaving = true;
+    if (this.phase === 'playing' && this.currentPlayer() === p) this.stand(p.id);
+    else this.emit();
+  }
+
+  removePlayer(p) {
+    this.players = this.players.filter((x) => x !== p);
+    this.addLog(`${p.name} stoldan turdi`);
+  }
+
+  // ---------- tikish ----------
+  placeBet(userId, amount) {
+    if (this.phase !== 'betting') throw new Error('Hozir tikish vaqti emas');
+    const p = this.getPlayer(userId);
+    if (!p) throw new Error('Siz stolda emassiz');
+    amount = Math.floor(Number(amount));
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Noto\'g\'ri summa');
+    if (p.bet + amount > MAX_BET) throw new Error(`Maksimal tikish: ${MAX_BET}`);
+    if (this.wallet.get(userId) < amount) throw new Error('Chiplar yetarli emas');
+    this.wallet.add(userId, -amount);
+    p.bet += amount;
+    p.ready = false;
+    if (!this.deadline) {
+      this.setTimer(this.timing.bet, () => this.deal());
+    }
+    this.emit();
+  }
+
+  clearBet(userId) {
+    if (this.phase !== 'betting') throw new Error('Hozir mumkin emas');
+    const p = this.getPlayer(userId);
+    if (!p || p.bet === 0) return;
+    this.wallet.add(userId, p.bet);
+    p.bet = 0;
+    p.ready = false;
+    if (!this.players.some((x) => x.bet > 0)) this.setTimer(0);
+    this.emit();
+  }
+
+  ready(userId) {
+    if (this.phase !== 'betting') return;
+    const p = this.getPlayer(userId);
+    if (!p) return;
+    if (p.bet < MIN_BET) throw new Error(`Minimal tikish: ${MIN_BET}`);
+    p.ready = true;
+    if (!this.maybeStartDeal()) this.emit();
+  }
+
+  /** Tikkan hamma "tayyor" bo'lsa va tikmaganlar yo'q bo'lsa — darhol tarqatish */
+  maybeStartDeal() {
+    if (this.phase !== 'betting') return false;
+    const bettors = this.players.filter((p) => p.bet > 0);
+    if (bettors.length === 0) {
+      this.setTimer(0);
+      return false;
+    }
+    if (bettors.every((p) => p.ready) && this.players.every((p) => p.bet > 0)) {
+      this.deal();
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- raund ----------
+  deal() {
+    if (this.phase !== 'betting') return;
+    // minimal tikishdan kam tikkanlarga pul qaytariladi
+    for (const p of this.players) {
+      if (p.bet > 0 && p.bet < MIN_BET) {
+        this.wallet.add(p.id, p.bet);
+        p.bet = 0;
+      }
+    }
+    const active = this.players.filter((p) => p.bet > 0);
+    if (active.length === 0) {
+      this.setTimer(0);
+      this.emit();
+      return;
+    }
+    if (this.shoe.needsShuffle()) {
+      this.shoe.shuffle();
+      this.addLog('Kartalar qayta aralashtirildi');
+    }
+    this.round++;
+    this.phase = 'playing';
+    this.dealer = [];
+    for (const p of active) {
+      p.cards = [];
+      p.status = 'playing';
+      p.result = null;
+      p.payout = 0;
+    }
+    for (let i = 0; i < 2; i++) {
+      for (const p of active) p.cards.push(this.shoe.draw());
+      this.dealer.push(this.shoe.draw());
+    }
+    for (const p of active) {
+      if (isBlackjack(p.cards)) p.status = 'blackjack';
+    }
+
+    // Diler "peek": ochiq karta A yoki 10 bo'lsa, blackjack tekshiriladi
+    const up = cardValue(this.dealer[0]);
+    if (up >= 10 && isBlackjack(this.dealer)) {
+      this.addLog('Dilerda Blackjack!');
+      this.finishRound();
+      return;
+    }
+    this.turnIndex = -1;
+    this.nextTurn();
+  }
+
+  currentPlayer() {
+    if (this.phase !== 'playing') return null;
+    return this.players[this.turnIndex] || null;
+  }
+
+  nextTurn() {
+    for (let i = this.turnIndex + 1; i < this.players.length; i++) {
+      const p = this.players[i];
+      if (p.status === 'playing') {
+        if (p.leaving) {
+          p.status = 'stand';
+          continue;
+        }
+        this.turnIndex = i;
+        this.setTimer(this.timing.turn, () => this.stand(p.id, true));
+        this.emit();
+        return;
+      }
+    }
+    this.turnIndex = -1;
+    this.dealerPlay();
+  }
+
+  assertTurn(userId) {
+    const p = this.currentPlayer();
+    if (!p || p.id !== userId) throw new Error('Hozir sizning navbatingiz emas');
+    return p;
+  }
+
+  hit(userId) {
+    const p = this.assertTurn(userId);
+    p.cards.push(this.shoe.draw());
+    const v = handValue(p.cards).total;
+    if (v > 21) {
+      p.status = 'bust';
+      this.addLog(`${p.name}: ko'p (${v})`);
+      this.nextTurn();
+    } else if (v === 21) {
+      p.status = 'stand';
+      this.nextTurn();
+    } else {
+      this.setTimer(this.timing.turn, () => this.stand(p.id, true));
+      this.emit();
+    }
+  }
+
+  stand(userId, auto = false) {
+    const p = this.currentPlayer();
+    if (!p || p.id !== userId) {
+      if (auto) return;
+      throw new Error('Hozir sizning navbatingiz emas');
+    }
+    p.status = 'stand';
+    if (auto) this.addLog(`${p.name}: vaqt tugadi — stand`);
+    this.nextTurn();
+  }
+
+  double(userId) {
+    const p = this.assertTurn(userId);
+    if (p.cards.length !== 2) throw new Error('Double faqat ilk 2 kartada mumkin');
+    if (this.wallet.get(userId) < p.bet) throw new Error('Double uchun chiplar yetarli emas');
+    this.wallet.add(userId, -p.bet);
+    p.bet *= 2;
+    p.doubled = true;
+    p.cards.push(this.shoe.draw());
+    const v = handValue(p.cards).total;
+    p.status = v > 21 ? 'bust' : 'stand';
+    this.addLog(`${p.name}: double → ${v}`);
+    this.nextTurn();
+  }
+
+  dealerPlay() {
+    this.phase = 'dealer';
+    this.setTimer(0);
+    const needsPlay = this.players.some((p) => p.status === 'stand');
+    const step = () => {
+      const { total, soft } = handValue(this.dealer);
+      // Diler 17 da to'xtaydi (soft 17 da ham — S17 qoidasi)
+      if (needsPlay && total < 17) {
+        this.dealer.push(this.shoe.draw());
+        this.emit();
+        this.timer = setTimeout(step, this.timing.dealerStep);
+      } else {
+        void soft;
+        this.finishRound();
+      }
+    };
+    this.emit();
+    this.timer = setTimeout(step, this.timing.dealerStep);
+  }
+
+  finishRound() {
+    this.phase = 'results';
+    const dv = handValue(this.dealer).total;
+    const dealerBJ = isBlackjack(this.dealer);
+    for (const p of this.players) {
+      if (p.status === 'idle' || p.bet === 0) continue;
+      const pv = handValue(p.cards).total;
+      const playerBJ = p.status === 'blackjack';
+      let result;
+      let payout = 0;
+      if (playerBJ && dealerBJ) {
+        result = 'push';
+        payout = p.bet;
+      } else if (playerBJ) {
+        result = 'blackjack';
+        payout = p.bet + Math.floor(p.bet * 1.5);
+      } else if (dealerBJ) {
+        result = 'lose';
+      } else if (p.status === 'bust') {
+        result = 'lose';
+      } else if (dv > 21 || pv > dv) {
+        result = 'win';
+        payout = p.bet * 2;
+      } else if (pv === dv) {
+        result = 'push';
+        payout = p.bet;
+      } else {
+        result = 'lose';
+      }
+      p.result = result;
+      p.payout = payout;
+      p.status = 'done';
+      if (payout) this.wallet.add(p.id, payout);
+    }
+    this.addLog(`Diler: ${dv > 21 ? 'ko\'p (' + dv + ')' : dv}`);
+    this.setTimer(this.timing.result, () => this.resetRound());
+    this.emit();
+  }
+
+  resetRound() {
+    this.phase = 'betting';
+    this.dealer = [];
+    this.turnIndex = -1;
+    for (const p of [...this.players]) {
+      if (p.leaving || !p.connected) {
+        this.removePlayer(p);
+        continue;
+      }
+      p.cards = [];
+      p.bet = 0;
+      p.status = 'idle';
+      p.result = null;
+      p.payout = 0;
+      p.doubled = false;
+      p.ready = false;
+    }
+    this.setTimer(0);
+    this.emit();
+  }
+
+  // ---------- mijozga yuboriladigan holat ----------
+  publicState() {
+    const hideHole = this.phase === 'playing';
+    const dealerCards = this.dealer.map((c, i) => (i === 1 && hideHole ? { hidden: true } : c));
+    const visible = dealerCards.filter((c) => !c.hidden);
+    const cur = this.currentPlayer();
+    return {
+      id: this.id,
+      phase: this.phase,
+      round: this.round,
+      deadline: this.deadline,
+      minBet: MIN_BET,
+      maxBet: MAX_BET,
+      maxPlayers: MAX_PLAYERS,
+      turn: cur ? cur.id : null,
+      dealer: {
+        cards: dealerCards,
+        value: visible.length ? handValue(visible).total : 0,
+      },
+      players: this.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        seat: p.seat,
+        bet: p.bet,
+        cards: p.cards,
+        value: p.cards.length ? handValue(p.cards) : null,
+        status: p.status,
+        result: p.result,
+        payout: p.payout,
+        ready: !!p.ready,
+        doubled: !!p.doubled,
+        connected: p.connected,
+        balance: this.wallet.get(p.id),
+      })),
+      log: this.log.slice(-8),
+    };
+  }
+}
+
+module.exports = { Room, Shoe, handValue, isBlackjack, MIN_BET, MAX_BET, MAX_PLAYERS };
