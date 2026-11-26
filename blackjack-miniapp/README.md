@@ -55,3 +55,12 @@ reverse proxy'da `Upgrade` sarlavhalarini o'tkazing. Bitta process ishlatilsin (
 
 > Chiplar virtual va hech qanday real pul qiymatiga ega emas. Haqiqiy pulga o'yin qilish
 > ko'p mamlakatlarda litsenziya talab qiladi va Telegram qoidalari bilan cheklangan.
+
+## Render.com'ga deploy (bepul)
+1. https://render.com da GitHub orqali ro'yxatdan o'ting.
+2. **New → Blueprint** → `mrrxon/ai-trading-bot` repozitoriysini tanlang (repo ildizidagi `render.yaml` o'qiladi).
+3. `BOT_TOKEN` so'ralganda BotFather tokenini kiriting → **Apply**.
+4. Deploy tugagach botga `/start` yuboring. `WEBAPP_URL` avtomatik (`RENDER_EXTERNAL_URL`) olinadi.
+
+Eslatma: bepul tarifda 15 daqiqa faolsizlikdan so'ng server "uxlaydi" (birinchi ochilish ~30–50 s),
+va qayta deploy'da `data/balances.json` tozalanadi. Doimiy balans uchun pullik disk yoki DB ulang.

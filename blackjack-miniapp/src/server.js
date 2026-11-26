@@ -223,7 +223,8 @@ if (require.main === module) {
     console.log(`Blackjack server: http://localhost:${port}`);
     if (process.env.DEV_MODE === '1') console.log('DEV_MODE yoqilgan — brauzerda Telegram\'siz sinash mumkin');
   });
-  const webAppUrl = process.env.WEBAPP_URL;
+  // Render o'zi RENDER_EXTERNAL_URL beradi — WEBAPP_URL ni qo'lda kiritish shart emas
+  const webAppUrl = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL;
   if (process.env.BOT_TOKEN && !webAppUrl) console.warn('WEBAPP_URL ko\'rsatilmagan — bot tugmalari ishlamaydi');
   srv.setBot(startBot({ token: process.env.BOT_TOKEN, webAppUrl }));
   const shutdown = () => {

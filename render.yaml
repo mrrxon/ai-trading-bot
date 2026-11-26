@@ -1,0 +1,18 @@
+# Render.com Blueprint — Blackjack Telegram Mini App
+services:
+  - type: web
+    name: telegram-blackjack
+    runtime: node
+    plan: free
+    rootDir: blackjack-miniapp
+    branch: claude/telegram-blackjack-bot-dadkfw
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false   # Render sizdan so'raydi
+      - key: DEV_MODE
+        value: "0"
+      - key: START_BALANCE
+        value: "1000"
