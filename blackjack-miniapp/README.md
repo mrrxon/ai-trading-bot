@@ -64,3 +64,13 @@ reverse proxy'da `Upgrade` sarlavhalarini o'tkazing. Bitta process ishlatilsin (
 
 Eslatma: bepul tarifda 15 daqiqa faolsizlikdan so'ng server "uxlaydi" (birinchi ochilish ~30–50 s),
 va qayta deploy'da `data/balances.json` tozalanadi. Doimiy balans uchun pullik disk yoki DB ulang.
+
+## Hetzner / har qanday Ubuntu VPS'ga deploy
+Serverga SSH bilan kiring (root) va:
+```bash
+curl -fsSL https://raw.githubusercontent.com/mrrxon/ai-trading-bot/claude/telegram-blackjack-bot-dadkfw/blackjack-miniapp/deploy/hetzner.sh -o hetzner.sh
+BOT_TOKEN='BOTFATHER_TOKENINGIZ' bash hetzner.sh
+```
+Skript Node.js 22, Caddy (avtomatik HTTPS), systemd xizmatini o'rnatadi. Domen bo'lmasa
+`<ip>.sslip.io` manzili ishlatiladi. O'z domeningiz uchun: `DOMAIN=bj.example.com BOT_TOKEN=... bash hetzner.sh`.
+Yangilash uchun skriptni qayta ishga tushiring (token qayta so'ralmaydi).
