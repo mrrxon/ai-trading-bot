@@ -38,7 +38,7 @@ function startBot({ token, webAppUrl, log = console }) {
         ? `🃏 Sizni Blackjack stoliga taklif qilishdi!\nXona kodi: <b>${room}</b>`
         : '🃏 <b>Blackjack</b> — do\'stlaringiz bilan multiplayer o\'yin!\n\n' +
           '• Stol yarating va kodni do\'stlarga yuboring\n• Bir stolda 5 tagacha o\'yinchi\n' +
-          '• Blackjack 3:2 to\'laydi, diler 17 da to\'xtaydi';
+          '• Blackjack 3:2 to\'laydi\n• Diler vaziyatga qarab o\'ynaydi: yutqazayotgan bo\'lsa 17 da ham tavakkal qiladi';
       // web_app tugmalari faqat shaxsiy chatda ishlaydi; guruhda bot havolasini beramiz
       const button = isPrivate
         ? { text: '🎮 O\'ynash', web_app: { url: appUrl(room) } }
