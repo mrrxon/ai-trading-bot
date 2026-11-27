@@ -3,54 +3,69 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05060f" />
   <title>Blackjack</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-halo" aria-hidden="true"></div>
+
   <div id="app">
     <!-- LOBBY -->
     <section id="lobby" class="screen">
-      <div class="logo">
-        <div class="logo-cards"><span class="mini-card">A♠</span><span class="mini-card red">K♥</span></div>
-        <h1>Blackjack</h1>
-        <p class="muted">Do'stlaringiz bilan multiplayer</p>
+      <div class="hero">
+        <span class="eyebrow"><i class="pulse"></i>Multiplayer · Telegram</span>
+        <div class="hero-cards" aria-hidden="true">
+          <span class="mini-card"><b>A</b><em>♠</em></span>
+          <span class="mini-card red"><b>K</b><em>♥</em></span>
+        </div>
+        <h1 class="title grad">Blackjack</h1>
+        <p class="lead">Do'stlaringiz bilan bitta stolda. Diler 17 da to'xtaydi, blackjack 3:2.</p>
       </div>
-      <div class="balance-box">
-        <span class="muted">Balans</span>
-        <b id="lobbyBalance">—</b>
-        <span class="chip-icon">●</span>
+
+      <div class="panel balance-box">
+        <span class="mono-label">Balans</span>
+        <b id="lobbyBalance" class="num">—</b>
       </div>
-      <button id="createBtn" class="btn primary big" disabled>➕ Yangi stol yaratish</button>
+
+      <button id="createBtn" class="btn primary big" disabled>Yangi stol yaratish</button>
       <div class="join-row">
-        <input id="codeInput" maxlength="5" placeholder="Stol kodi" autocomplete="off" autocapitalize="characters" />
-        <button id="joinBtn" class="btn" disabled>Kirish</button>
+        <input id="codeInput" maxlength="5" placeholder="STOL KODI" autocomplete="off" autocapitalize="characters" />
+        <button id="joinBtn" class="btn ghost" disabled>Kirish</button>
       </div>
       <button id="bonusBtn" class="btn ghost hidden">🎁 Bonus chiplar olish</button>
-      <p id="connStatus" class="muted small">Ulanmoqda…</p>
+      <p id="connStatus" class="mono-label center">Ulanmoqda…</p>
     </section>
 
     <!-- TABLE -->
     <section id="table" class="screen hidden">
       <header class="topbar">
-        <button id="leaveBtn" class="icon-btn" aria-label="Chiqish">←</button>
+        <button id="leaveBtn" class="icon-btn" aria-label="Chiqish">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
         <div class="room-info">
-          <span class="muted small">Stol</span>
-          <b id="roomCode">-----</b>
+          <span class="mono-label">Stol</span>
+          <b id="roomCode" class="room-code">-----</b>
         </div>
-        <button id="shareBtn" class="btn small">📨 Taklif qilish</button>
+        <button id="shareBtn" class="btn ghost small">Taklif qilish</button>
       </header>
 
       <div class="felt">
+        <div id="shoe" class="shoe" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="dealer">
-          <div class="label">Diler <span id="dealerValue" class="badge hidden"></span></div>
+          <div class="label"><span class="mono-label">Diler</span><span id="dealerValue" class="badge hidden"></span></div>
           <div id="dealerCards" class="cards"></div>
         </div>
 
-        <div class="center">
+        <div class="center status-wrap">
           <div id="statusText" class="status">Tikishlarni qiling</div>
           <div class="timer"><div id="timerBar"></div></div>
-          <div class="rules muted small">Blackjack 3:2 · Diler 17 da to'xtaydi</div>
+          <div class="rules">Blackjack 3:2 · Diler 17 da to'xtaydi</div>
         </div>
 
         <div id="others" class="others"></div>
@@ -60,23 +75,23 @@
       <footer class="controls">
         <div id="betControls" class="hidden">
           <div class="chips">
-            <button class="chip c10" data-amount="10">10</button>
-            <button class="chip c25" data-amount="25">25</button>
-            <button class="chip c100" data-amount="100">100</button>
-            <button class="chip c500" data-amount="500">500</button>
+            <button class="chip c10" data-amount="10"><span>10</span></button>
+            <button class="chip c25" data-amount="25"><span>25</span></button>
+            <button class="chip c100" data-amount="100"><span>100</span></button>
+            <button class="chip c500" data-amount="500"><span>500</span></button>
           </div>
           <div class="row">
-            <button id="clearBetBtn" class="btn">Tozalash</button>
-            <button id="readyBtn" class="btn primary">Tarqatish ▶</button>
+            <button id="clearBetBtn" class="btn ghost">Tozalash</button>
+            <button id="readyBtn" class="btn primary">Tarqatish</button>
           </div>
         </div>
         <div id="actionControls" class="row hidden">
           <button id="hitBtn" class="btn primary">Hit</button>
-          <button id="standBtn" class="btn">Stand</button>
-          <button id="doubleBtn" class="btn">Double</button>
+          <button id="standBtn" class="btn ghost">Stand</button>
+          <button id="doubleBtn" class="btn ghost">Double</button>
         </div>
-        <div id="waitControls" class="wait muted hidden"></div>
-        <div class="foot-balance">Balans: <b id="tableBalance">—</b> <button id="bonusBtn2" class="link hidden">🎁 Bonus</button></div>
+        <div id="waitControls" class="wait hidden"></div>
+        <div class="foot-balance"><span class="mono-label">Balans</span> <b id="tableBalance" class="num">—</b> <button id="bonusBtn2" class="link hidden">🎁 Bonus</button></div>
       </footer>
     </section>
 
