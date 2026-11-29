@@ -87,9 +87,10 @@
           </button>
           <div class="chips">
             <button class="chip c10" data-amount="10"><span>10</span></button>
-            <button class="chip c25" data-amount="25"><span>25</span></button>
             <button class="chip c100" data-amount="100"><span>100</span></button>
-            <button class="chip c500" data-amount="500"><span>500</span></button>
+            <button class="chip c1k" data-amount="1000"><span>1K</span></button>
+            <button class="chip c5k" data-amount="5000"><span>5K</span></button>
+            <button class="chip c25k" data-amount="25000"><span>25K</span></button>
           </div>
           <button id="readyBtn" class="icon-btn round go" aria-label="Tarqatish">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
@@ -100,6 +101,10 @@
           <button id="doubleBtn" class="btn ghost">Double</button>
           <button id="standBtn" class="btn ghost">Stand</button>
           <button id="hitBtn" class="btn primary">Hit</button>
+        </div>
+        <div id="resultControls" class="result-bar hidden">
+          <b id="resultText" class="result-text"></b>
+          <span id="resultSub" class="mono-label"></span>
         </div>
       </footer>
     </section>

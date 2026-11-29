@@ -208,3 +208,26 @@ test('split is refused for different values or without chips', () => {
   assert.throws(() => room.split('a'), /bir xil/);
   room.destroy();
 });
+
+test('max bet is 100k per hand', () => {
+  const { room } = riggedRoom([], fakeWallet(200000));
+  room.join({ id: 'a', name: 'A' });
+  room.placeBet('a', 100000);
+  assert.strictEqual(room.players[0].bet, 100000);
+  assert.throws(() => room.placeBet('a', 10), /Maksimal/);
+  room.destroy();
+});
+
+test('after results the next round starts by itself', async () => {
+  const { room } = riggedRoom([C('10'), C('10'), C('9'), C('7')]);
+  room.timing.result = 20;
+  room.join({ id: 'a', name: 'A' });
+  room.placeBet('a', 10);
+  room.ready('a');
+  room.stand('a');
+  await new Promise((r) => setTimeout(r, 15));
+  assert.strictEqual(room.phase, 'results');
+  await new Promise((r) => setTimeout(r, 40));
+  assert.strictEqual(room.phase, 'betting');
+  room.destroy();
+});

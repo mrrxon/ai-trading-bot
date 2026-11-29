@@ -167,6 +167,8 @@
   $('standBtn').onclick = () => { haptic('light'); sendMsg('stand'); };
   $('doubleBtn').onclick = () => { haptic('medium'); sendMsg('double'); };
   $('splitBtn').onclick = () => { haptic('medium'); sendMsg('split'); };
+  // 100000 -> 100K, 2500 -> 2.5K
+  const fmt = (n) => (n >= 1000 ? +(n / 1000).toFixed(n % 1000 && n < 10000 ? 1 : 0) + 'K' : String(n));
 
   // ---------- rendering ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -266,7 +268,7 @@
     return cards.map((c, i) => cardHtml(c, known[i])).join('');
   }
 
-  const DENOMS = [['c500', 500], ['c100', 100], ['c25', 25], ['c10', 10], ['c5', 5]];
+  const DENOMS = [['c25k', 25000], ['c5k', 5000], ['c1k', 1000], ['c500', 500], ['c100', 100], ['c25', 25], ['c10', 10], ['c5', 5]];
   function stackHtml(amount) {
     const chips = [];
     let left = amount;
@@ -275,7 +277,7 @@
     }
     if (left > 0 && chips.length < 7) chips.push('c5');
     const inner = chips.map((cls, i) => `<span class="chip ${cls}" style="bottom:${i * 1.1}cqw"></span>`).join('');
-    return `<div class="stack">${inner}<span class="bet-amt">${amount}</span></div>`;
+    return `<div class="stack">${inner}<span class="bet-amt">${fmt(amount)}</span></div>`;
   }
 
   function valueBadge(h) {
@@ -288,7 +290,7 @@
   function resultBadge(h) {
     if (!h.result) return '';
     const net = h.payout - h.bet;
-    const txt = h.result === 'push' ? '=' : (net > 0 ? '+' : '−') + Math.abs(net);
+    const txt = h.result === 'push' ? '=' : (net > 0 ? '+' : '−') + fmt(Math.abs(net));
     return `<div class="res ${h.result}">${txt}</div>`;
   }
 
@@ -379,6 +381,15 @@
     const betting = room.phase === 'betting' && !!mine;
     $('betControls').classList.toggle('hidden', !betting);
     $('actionControls').classList.toggle('hidden', !myTurn);
+    // natija: nima bo'lganini va keyingi raundgacha qancha qolganini ko'rsatamiz
+    const showResult = room.phase === 'results' && !busy && !!mine && !!mine.result;
+    $('resultControls').classList.toggle('hidden', !showResult);
+    if (showResult) {
+      const net = mine.payout - mine.hands.reduce((s, h) => s + h.bet, 0);
+      const label = { blackjack: 'Blackjack', win: 'Yutuq', lose: 'Yutqazdi', push: 'Durang' }[mine.result];
+      $('resultText').textContent = label + (net ? ` ${net > 0 ? '+' : '−'}${fmt(Math.abs(net))}` : '');
+      $('resultText').className = 'result-text ' + mine.result;
+    }
     if (myTurn) {
       $('doubleBtn').disabled = !(room.can && room.can.double);
       $('splitBtn').classList.toggle('hidden', !(room.can && room.can.split));
@@ -386,7 +397,10 @@
       if (lastTurnKey !== key) { haptic('medium'); lastTurnKey = key; }
     }
     if (betting) {
-      document.querySelectorAll('.controls .chip').forEach((b) => (b.disabled = Number(b.dataset.amount) > balance));
+      document.querySelectorAll('.controls .chip').forEach((b) => {
+        const a = Number(b.dataset.amount);
+        b.disabled = mine.ready || a > balance || mine.bet + a > room.maxBet;
+      });
       $('readyBtn').disabled = mine.bet < room.minBet || mine.ready;
       $('clearBetBtn').disabled = !mine.bet || mine.ready;
       if (balance < 10 && !mine.bet && bonusHintRound !== room.round) {
@@ -412,6 +426,12 @@
         c.style.stroke = pct < 25 ? 'var(--lose)' : '';
       });
     } else timerDeadline = null;
+    const sub = $('resultSub');
+    if (room && room.phase === 'results' && room.deadline && sub) {
+      const s = Math.ceil(Math.max(0, room.deadline - (Date.now() + clockOffset)) / 1000);
+      const txt = `Yangi raund · ${s} s`;
+      if (sub.textContent !== txt) sub.textContent = txt;
+    }
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);

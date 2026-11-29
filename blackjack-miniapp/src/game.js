@@ -7,10 +7,11 @@ const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 const MAX_PLAYERS = 5;
 const MAX_HANDS = 4; // split bilan bir o'yinchida ko'pi bilan 4 qo'l
 const MIN_BET = 10;
-const MAX_BET = 5000;
+const MAX_BET = 100000;
 const BET_TIME_MS = 15000;
 const TURN_TIME_MS = 25000;
-const RESULT_TIME_MS = 6000;
+// natija qisqa ko'rsatiladi, keyin yangi raund o'zi boshlanadi
+const RESULT_TIME_MS = 4000;
 const DEALER_STEP_MS = 800;
 
 class Shoe {
