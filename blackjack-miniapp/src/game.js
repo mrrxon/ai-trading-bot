@@ -89,7 +89,7 @@ class Room {
     this.players = []; // seat tartibida
     this.phase = 'betting'; // betting | playing | dealer | results
     this.dealer = [];
-    this.turnIndex = -1;
+
     this.deadline = null;
     this.timer = null;
     this.round = 0;
@@ -167,7 +167,7 @@ class Room {
       // raund davomida: tikish yo'qotiladi, raund oxirida o'chiriladi
       p.leaving = true;
       p.connected = false;
-      if (this.phase === 'playing' && this.currentPlayer() === p) this.stand(p.id);
+      this.standOut(p);
     } else {
       this.removePlayer(p);
     }
@@ -183,7 +183,7 @@ class Room {
       return;
     }
     p.leaving = true;
-    if (this.phase === 'playing' && this.currentPlayer() === p) this.stand(p.id);
+    if (this.phase === 'playing' && p.status === 'playing') this.standOut(p);
     else this.emit();
   }
 
@@ -294,18 +294,47 @@ class Room {
       this.finishRound();
       return;
     }
-    this.turnIndex = -1;
-    this.nextTurn();
+    // Hamma o'yinchi bir vaqtda o'ynaydi: har kim o'z qo'llarini mustaqil yuritadi,
+    // diler esa hamma tugatgandan keyin o'ynaydi.
+    for (const p of active) p.handIndex = this.findPlayableHand(p, 0);
+    this.setTimer(this.timing.turn, () => this.standAll());
+    this.checkAllDone();
   }
 
-  currentPlayer() {
-    if (this.phase !== 'playing') return null;
-    return this.players[this.turnIndex] || null;
+  /** O'yinchi hozir harakat qila oladimi (raund ketmoqda va o'ynalmagan qo'li bor) */
+  isActing(p) {
+    return this.phase === 'playing' && p.status === 'playing' && !p.leaving && p.handIndex >= 0;
   }
 
-  currentHand() {
-    const p = this.currentPlayer();
-    return p ? p.hands[p.handIndex] : null;
+  currentHand(p) {
+    return this.isActing(p) ? p.hands[p.handIndex] : null;
+  }
+
+  /** Vaqt tugadi: hali o'ylayotganlarning qolgan qo'llari stand */
+  standAll() {
+    if (this.phase !== 'playing') return;
+    for (const p of this.players) {
+      if (!this.isActing(p)) continue;
+      for (const hand of p.hands) if (hand.status === 'playing') hand.status = 'stand';
+      p.handIndex = -1;
+      this.addLog(`${p.name}: vaqt tugadi — stand`);
+    }
+    this.checkAllDone();
+  }
+
+  /** O'yinchini raunddan chiqarish (ketdi/uzildi): qolgan qo'llari stand */
+  standOut(p) {
+    if (this.phase !== 'playing' || p.status !== 'playing') return;
+    for (const hand of p.hands) if (hand.status === 'playing') hand.status = 'stand';
+    p.handIndex = -1;
+    this.checkAllDone();
+  }
+
+  /** Hamma tugatgan bo'lsa — diler o'ynaydi, aks holda holatni yuborish */
+  checkAllDone() {
+    if (this.phase !== 'playing') return;
+    if (this.players.some((p) => this.isActing(p))) this.emit();
+    else this.dealerPlay();
   }
 
   /** p ning from-indeksdan boshlab o'ynalishi kerak bo'lgan birinchi qo'li (21 bo'lsa avtomatik stand) */
@@ -322,72 +351,39 @@ class Room {
     return -1;
   }
 
-  startTurn(p, h) {
-    p.handIndex = h;
-    this.setTimer(this.timing.turn, () => this.stand(p.id, true));
-    this.emit();
+  /** O'yinchining joriy qo'li tugadi — uning keyingi qo'liga o'tish yoki tugatish */
+  advance(p) {
+    p.handIndex = p.leaving ? -1 : this.findPlayableHand(p, p.handIndex + 1);
+    this.checkAllDone();
   }
 
-  /** Joriy qo'l tugadi — shu o'yinchining keyingi qo'liga yoki keyingi o'yinchiga o'tish */
-  advance() {
-    const p = this.currentPlayer();
-    if (p && !p.leaving) {
-      const h = this.findPlayableHand(p, p.handIndex + 1);
-      if (h >= 0) return this.startTurn(p, h);
-    }
-    this.nextTurn();
-  }
-
-  nextTurn() {
-    for (let i = this.turnIndex + 1; i < this.players.length; i++) {
-      const p = this.players[i];
-      if (p.status !== 'playing') continue;
-      if (p.leaving) {
-        for (const hand of p.hands) if (hand.status === 'playing') hand.status = 'stand';
-        continue;
-      }
-      const h = this.findPlayableHand(p, 0);
-      if (h < 0) continue;
-      this.turnIndex = i;
-      return this.startTurn(p, h);
-    }
-    this.turnIndex = -1;
-    this.dealerPlay();
-  }
-
-  assertTurn(userId) {
-    const p = this.currentPlayer();
-    if (!p || p.id !== userId) throw new Error('Hozir sizning navbatingiz emas');
+  assertActing(userId) {
+    const p = this.getPlayer(userId);
+    if (!p || !this.isActing(p)) throw new Error('Hozir harakat qilib bo\'lmaydi');
     return p;
   }
 
   hit(userId) {
-    const p = this.assertTurn(userId);
+    const p = this.assertActing(userId);
     const hand = p.hands[p.handIndex];
     hand.cards.push(this.shoe.draw());
     const v = handValue(hand.cards).total;
     if (v > 21) {
       hand.status = 'bust';
       this.addLog(`${p.name}: ko'p (${v})`);
-      this.advance();
+      this.advance(p);
     } else if (v === 21) {
       hand.status = 'stand';
-      this.advance();
+      this.advance(p);
     } else {
-      this.setTimer(this.timing.turn, () => this.stand(p.id, true));
       this.emit();
     }
   }
 
-  stand(userId, auto = false) {
-    const p = this.currentPlayer();
-    if (!p || p.id !== userId) {
-      if (auto) return;
-      throw new Error('Hozir sizning navbatingiz emas');
-    }
+  stand(userId) {
+    const p = this.assertActing(userId);
     p.hands[p.handIndex].status = 'stand';
-    if (auto) this.addLog(`${p.name}: vaqt tugadi — stand`);
-    this.advance();
+    this.advance(p);
   }
 
   canDouble(p, hand) {
@@ -405,7 +401,7 @@ class Room {
   }
 
   double(userId) {
-    const p = this.assertTurn(userId);
+    const p = this.assertActing(userId);
     const hand = p.hands[p.handIndex];
     if (hand.cards.length !== 2 || hand.splitAces) throw new Error('Double faqat ilk 2 kartada mumkin');
     if (this.wallet.get(userId) < hand.bet) throw new Error('Double uchun chiplar yetarli emas');
@@ -416,11 +412,11 @@ class Room {
     const v = handValue(hand.cards).total;
     hand.status = v > 21 ? 'bust' : 'stand';
     this.addLog(`${p.name}: double → ${v}`);
-    this.advance();
+    this.advance(p);
   }
 
   split(userId) {
-    const p = this.assertTurn(userId);
+    const p = this.assertActing(userId);
     const hand = p.hands[p.handIndex];
     if (!this.canSplit(p, hand)) {
       if (hand.cards.length !== 2 || cardValue(hand.cards[0]) !== cardValue(hand.cards[1])) {
@@ -441,15 +437,14 @@ class Room {
       // Tuzlar bo'linganda har biriga faqat bitta karta beriladi
       hand.splitAces = second.splitAces = true;
       hand.status = second.status = 'stand';
-      this.advance();
+      this.advance(p);
       return;
     }
     if (handValue(hand.cards).total === 21) {
       hand.status = 'stand';
-      this.advance();
+      this.advance(p);
       return;
     }
-    this.setTimer(this.timing.turn, () => this.stand(p.id, true));
     this.emit();
   }
 
@@ -546,7 +541,7 @@ class Room {
   resetRound() {
     this.phase = 'betting';
     this.dealer = [];
-    this.turnIndex = -1;
+
     for (const p of [...this.players]) {
       if (p.leaving || !p.connected) {
         this.removePlayer(p);
@@ -569,8 +564,6 @@ class Room {
     const hideHole = this.phase === 'playing';
     const dealerCards = this.dealer.map((c, i) => (i === 1 && hideHole ? { hidden: true } : c));
     const visible = dealerCards.filter((c) => !c.hidden);
-    const cur = this.currentPlayer();
-    const curHand = this.currentHand();
     return {
       id: this.id,
       phase: this.phase,
@@ -579,16 +572,18 @@ class Room {
       minBet: MIN_BET,
       maxBet: MAX_BET,
       maxPlayers: MAX_PLAYERS,
-      turn: cur ? cur.id : null,
-      turnHand: cur ? cur.handIndex : null,
-      // joriy navbatdagi qo'l uchun ruxsat etilgan amallar
-      can: curHand ? { double: this.canDouble(cur, curHand), split: this.canSplit(cur, curHand) } : null,
       dealer: {
         cards: dealerCards,
         value: visible.length ? handValue(visible).total : 0,
       },
-      players: this.players.map((p) => ({
+      players: this.players.map((p) => {
+        const hand = this.currentHand(p);
+        return {
         id: p.id,
+        // hamma bir vaqtda o'ynaydi: har o'yinchi o'z qo'lida harakat qiladi
+        acting: !!hand,
+        handIndex: hand ? p.handIndex : null,
+        can: hand ? { double: this.canDouble(p, hand), split: this.canSplit(p, hand) } : null,
         name: p.name,
         seat: p.seat,
         bet: p.hands.length ? p.hands.reduce((s, h) => s + h.bet, 0) : p.bet,
@@ -608,7 +603,8 @@ class Room {
         ready: !!p.ready,
         connected: p.connected,
         balance: this.wallet.get(p.id),
-      })),
+        };
+      }),
       log: this.log.slice(-8),
     };
   }

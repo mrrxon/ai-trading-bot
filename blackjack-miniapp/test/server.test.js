@@ -84,10 +84,10 @@ test('two players play a full round over WebSocket', async () => {
   a.send({ type: 'ready' });
   b.send({ type: 'ready' });
 
-  // ikkalasi ham stand qiladi (navbati kelganda)
+  // ikkalasi ham bir vaqtda stand qiladi
   const playUntilDone = async (c, id) => {
     for (;;) {
-      const m = await c.wait((x) => x.type === 'state' && (x.room.turn === id || x.room.phase === 'results'));
+      const m = await c.wait((x) => x.type === 'state' && (x.room.players.some((p) => p.id === id && p.acting) || x.room.phase === 'results'));
       if (m.room.phase === 'results') return m;
       c.send({ type: 'stand' });
     }

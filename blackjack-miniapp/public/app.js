@@ -308,13 +308,13 @@
     const style = `left:${pos.x}%;top:${pos.y / 1.2}%`;
     if (!p) return `<div class="seat empty" style="${style}"><button class="spot" data-invite aria-label="Taklif">+</button></div>`;
     const busy = isBusy();
-    const turn = room.turn === p.id && !busy;
+    const turn = room.phase === 'playing' && p.acting && !busy;
     const showRing = (room.phase === 'playing' && turn) || (room.phase === 'betting' && room.deadline && !p.ready);
     const cls = ['seat', mine ? 'me' : '', turn ? 'turn' : '', p.connected ? '' : 'offline'].join(' ');
     const multi = p.hands.length > 1;
     const hands = p.hands.map((h, hi) => {
       const key = handKey(p, hi);
-      const active = turn && multi && room.turnHand === hi;
+      const active = turn && multi && p.handIndex === hi;
       return `<div class="hand${active ? ' active' : ''}">${busy ? '' : resultBadge(h)}` +
         `<div class="cards">${cardsHtml(key, h.cards)}</div>${handLanded(key) ? valueBadge(h) : ''}</div>`;
     }).join('');
@@ -377,13 +377,19 @@
     aimFromShoe();
 
     // controls
-    const myTurn = room.phase === 'playing' && room.turn === me.id && !busy;
+    const myTurn = room.phase === 'playing' && !!mine && mine.acting && !busy;
     const betting = room.phase === 'betting' && !!mine;
     $('betControls').classList.toggle('hidden', !betting);
     $('actionControls').classList.toggle('hidden', !myTurn);
     // natija: nima bo'lganini va keyingi raundgacha qancha qolganini ko'rsatamiz
     const showResult = room.phase === 'results' && !busy && !!mine && !!mine.result;
-    $('resultControls').classList.toggle('hidden', !showResult);
+    // o'zim tugatdim, boshqalar hali o'ynayapti
+    const waitingOthers = room.phase === 'playing' && !busy && !!mine && mine.status === 'playing' && !mine.acting;
+    $('resultControls').classList.toggle('hidden', !showResult && !waitingOthers);
+    if (waitingOthers) {
+      $('resultText').textContent = 'Boshqalar o\'ynayapti…';
+      $('resultText').className = 'result-text push';
+    }
     if (showResult) {
       const net = mine.payout - mine.hands.reduce((s, h) => s + h.bet, 0);
       const label = { blackjack: 'Blackjack', win: 'Yutuq', lose: 'Yutqazdi', push: 'Durang' }[mine.result];
@@ -391,9 +397,9 @@
       $('resultText').className = 'result-text ' + mine.result;
     }
     if (myTurn) {
-      $('doubleBtn').disabled = !(room.can && room.can.double);
-      $('splitBtn').classList.toggle('hidden', !(room.can && room.can.split));
-      const key = room.round + ':' + room.turnHand + ':' + mine.hands.map((h) => h.cards.length).join();
+      $('doubleBtn').disabled = !(mine.can && mine.can.double);
+      $('splitBtn').classList.toggle('hidden', !(mine.can && mine.can.split));
+      const key = room.round + ':' + mine.handIndex + ':' + mine.hands.map((h) => h.cards.length).join();
       if (lastTurnKey !== key) { haptic('medium'); lastTurnKey = key; }
     }
     if (betting) {
@@ -427,9 +433,9 @@
       });
     } else timerDeadline = null;
     const sub = $('resultSub');
-    if (room && room.phase === 'results' && room.deadline && sub) {
+    if (room && (room.phase === 'results' || room.phase === 'playing') && room.deadline && sub) {
       const s = Math.ceil(Math.max(0, room.deadline - (Date.now() + clockOffset)) / 1000);
-      const txt = `Yangi raund · ${s} s`;
+      const txt = room.phase === 'results' ? `Yangi raund · ${s} s` : `Diler · ${s} s dan keyin`;
       if (sub.textContent !== txt) sub.textContent = txt;
     }
     requestAnimationFrame(tick);
