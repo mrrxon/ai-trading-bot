@@ -28,8 +28,6 @@
   let botUsername = null;
   let clockOffset = 0;
   let reconnectDelay = 500;
-  let prevCounts = {};
-  let prevDealerHidden = false;
   let lastPhase = null;
   let lastTurnKey = null;
   let bonusHintRound = null;
@@ -83,6 +81,7 @@
         $('connDot').classList.add('on');
         setButtons(true);
         room = null;
+        resetAnim();
         showLobby();
         break;
       case 'state':
@@ -97,6 +96,7 @@
         room = null;
         wantedRoom = null;
         store.set('room', '');
+        resetAnim();
         showLobby();
         break;
       case 'balance':
@@ -170,19 +170,90 @@
   // ---------- rendering ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-  function cardHtml(c, cls) {
-    if (c.hidden) return `<div class="card back ${cls}"></div>`;
-    const red = c.s === '♥' || c.s === '♦';
-    const face = ['J', 'Q', 'K'].includes(c.r);
-    const corner = `${c.r}<i>${c.s}</i>`;
-    return `<div class="card${red ? ' red' : ''}${face ? ' face' : ''} ${cls}">
-      <span class="corner">${corner}</span><span class="pip">${face ? c.r + c.s : c.s}</span><span class="corner br">${corner}</span></div>`;
+  // ---------- karta tarqatish animatsiyasi ----------
+  // Server kartalarni bir zumda yuboradi; klient ularni haqiqiy diler kabi
+  // navbat bilan (o'yinchi1, o'yinchi2, …, diler, keyin 2-karta) tarqatadi.
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const STAGGER = reduceMotion ? 0 : 300;
+  const FLY = reduceMotion ? 0 : 480;
+  const FLIP = reduceMotion ? 0 : 360;
+  const anim = { ready: false, round: null, hands: {}, tail: 0, busyUntil: 0, timer: null };
+
+  function resetAnim() {
+    anim.ready = false;
+    anim.round = null;
+    anim.hands = {};
+    anim.tail = 0;
+    anim.busyUntil = 0;
+    clearTimeout(anim.timer);
   }
 
-  function cardsHtml(key, cards, flipIndex = -1) {
-    const prev = prevCounts[key] || 0;
-    prevCounts[key] = cards.length;
-    return cards.map((c, i) => cardHtml(c, i === flipIndex ? 'flip' : i >= prev ? 'deal' : '')).join('');
+  function scheduleDeals() {
+    const now = performance.now();
+    if (anim.tail < now) anim.tail = now;
+    if (anim.round !== room.round) {
+      if (anim.round != null) anim.hands = {};
+      anim.round = room.round;
+    }
+    // stol tartibida: chapdan o'ngga, keyin diler
+    const hands = seatOrder().filter((p) => p && p.cards.length).map((p) => ({ key: 'p' + p.id, cards: p.cards }));
+    hands.push({ key: 'dealer', cards: room.dealer.cards });
+
+    const fresh = [];
+    hands.forEach((h, order) => {
+      let known = anim.hands[h.key] || [];
+      if (h.cards.length < known.length) known = [];
+      anim.hands[h.key] = known;
+      known.forEach((k, i) => {
+        if (k.hidden && !h.cards[i].hidden) {
+          k.hidden = false;
+          k.flipAt = anim.ready ? anim.tail : -Infinity;
+          if (anim.ready) anim.tail += FLIP + 150;
+        }
+      });
+      for (let i = known.length; i < h.cards.length; i++) fresh.push({ key: h.key, i, order, hidden: !!h.cards[i].hidden });
+    });
+    fresh.sort((a, b) => a.i - b.i || a.order - b.order);
+    for (const f of fresh) {
+      const at = anim.ready ? anim.tail : -Infinity;
+      if (anim.ready) anim.tail += STAGGER;
+      anim.hands[f.key][f.i] = { at, flipAt: f.hidden ? null : at + FLY * 0.55, hidden: f.hidden };
+    }
+    anim.ready = true;
+
+    let end = 0;
+    for (const list of Object.values(anim.hands)) {
+      for (const k of list) end = Math.max(end, k.at + FLY, k.flipAt != null ? k.flipAt + FLIP : 0);
+    }
+    anim.busyUntil = end;
+    clearTimeout(anim.timer);
+    if (end > now) anim.timer = setTimeout(() => room && renderTable(), end - now + 30);
+  }
+
+  const isBusy = () => performance.now() < anim.busyUntil;
+  function handLanded(key) {
+    const now = performance.now();
+    return (anim.hands[key] || []).every((k) => k.at + FLY <= now && (k.flipAt == null || k.flipAt + FLIP <= now));
+  }
+
+  function cardHtml(c, k) {
+    const now = performance.now();
+    const flying = k && k.at + FLY > now;
+    const flipping = k && k.flipAt != null && k.flipAt + FLIP > now;
+    const red = c.s === '♥' || c.s === '♦';
+    const face = ['J', 'Q', 'K'].includes(c.r);
+    const fly = flying ? ` deal" style="animation-delay:${Math.round(k.at - now)}ms` : '';
+    const inner = c.hidden ? ' down' : flipping ? ` flip" style="animation-delay:${Math.round(k.flipAt - now)}ms` : '';
+    const corner = c.hidden ? '' : `${c.r}<i>${c.s}</i>`;
+    const front = c.hidden ? '' : `<div class="face front"><span class="corner">${corner}</span>` +
+      `<span class="pip">${face ? c.r + c.s : c.s}</span><span class="corner br">${corner}</span></div>`;
+    return `<div class="card${red ? ' red' : ''}${face ? ' face-card' : ''}"><div class="fly${fly}">` +
+      `<div class="cardin${inner}">${front}<div class="face back"></div></div></div></div>`;
+  }
+
+  function cardsHtml(key, cards) {
+    const known = anim.hands[key] || [];
+    return cards.map((c, i) => cardHtml(c, known[i])).join('');
   }
 
   const DENOMS = [['c500', 500], ['c100', 100], ['c25', 25], ['c10', 10], ['c5', 5]];
@@ -225,27 +296,37 @@
     const pos = slotPos(slot);
     const style = `left:${pos.x}%;top:${pos.y / 1.2}%`;
     if (!p) return `<div class="seat empty" style="${style}"><button class="spot" data-invite>+</button></div>`;
-    const turn = room.turn === p.id;
+    const busy = isBusy();
+    const landed = handLanded('p' + p.id);
+    const turn = room.turn === p.id && !busy;
     const showRing = (room.phase === 'playing' && turn) || (room.phase === 'betting' && room.deadline && !p.ready);
     const cls = ['seat', mine ? 'me' : '', turn ? 'turn' : '', p.connected ? '' : 'offline'].join(' ');
     return `<div class="${cls}" style="${style}">
-      <div class="hand">${resultBadge(p)}<div class="cards">${cardsHtml('p' + p.id, p.cards)}</div>${valueBadge(p)}</div>
+      <div class="hand">${busy ? '' : resultBadge(p)}<div class="cards">${cardsHtml('p' + p.id, p.cards)}</div>${landed ? valueBadge(p) : ''}</div>
       <div class="spot">${showRing ? RING : ''}${p.bet ? stackHtml(p.bet) : ''}</div>
       ${room.phase === 'betting' && p.ready ? '<div class="ok">✓</div>' : ''}
       <div class="tag">${esc(p.name)}</div>
     </div>`;
   }
 
-  function animateFromShoe() {
-    const shoe = $('shoe').getBoundingClientRect();
-    const sx = shoe.left + shoe.width / 2;
-    const sy = shoe.top + shoe.height / 2;
-    document.querySelectorAll('#felt .card.deal').forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      el.style.setProperty('--fx', `${sx - (r.left + r.width / 2)}px`);
-      el.style.setProperty('--fy', `${sy - (r.top + r.height / 2)}px`);
-      el.style.animationDelay = `${i * 70}ms`;
+  function aimFromShoe() {
+    const s = $('shoe').getBoundingClientRect();
+    const sx = s.left + s.width / 2;
+    const sy = s.top + s.height / 2;
+    document.querySelectorAll('#felt .fly.deal').forEach((el) => {
+      const r = el.parentElement.getBoundingClientRect();
+      el.style.setProperty('--fx', `${(sx - (r.left + r.width / 2)).toFixed(1)}px`);
+      el.style.setProperty('--fy', `${(sy - (r.top + r.height / 2)).toFixed(1)}px`);
     });
+  }
+
+  // 5 o'rin: o'yinchining o'zi doim o'rtada (slot 2)
+  function seatOrder() {
+    const mine = room.players.find((p) => p.id === me.id);
+    const mySeat = mine ? mine.seat : 0;
+    const bySlot = new Array(5).fill(null);
+    for (const p of room.players) bySlot[(p.seat - mySeat + 2 + 5) % 5] = p;
+    return bySlot;
   }
 
   function renderTable() {
@@ -253,36 +334,33 @@
     $('table').classList.remove('hidden');
     if (tg && tg.BackButton) tg.BackButton.show();
 
-    if (room.phase === 'betting' && lastPhase !== 'betting') prevCounts = {};
+    scheduleDeals();
+    const busy = isBusy();
     const mine = room.players.find((p) => p.id === me.id);
-    if (lastPhase && lastPhase !== room.phase && room.phase === 'results' && mine && mine.result) {
+    // natija haptic'i kartalar to'liq tushgandan keyin
+    if (room.phase === 'results' && !busy && mine && mine.result && lastPhase !== 'results') {
       haptic(mine.result === 'lose' ? 'error' : mine.result === 'push' ? 'warning' : 'success');
-    }
-    lastPhase = room.phase;
+      lastPhase = 'results';
+    } else if (room.phase !== 'results') lastPhase = room.phase;
 
     $('roomCode').textContent = room.id;
     $('tableBalance').textContent = balance.toLocaleString();
 
     // dealer
-    const hiddenNow = room.dealer.cards.some((c) => c.hidden);
-    const flipIdx = prevDealerHidden && !hiddenNow ? 1 : -1;
-    prevDealerHidden = hiddenNow;
-    $('dealerCards').innerHTML = cardsHtml('dealer', room.dealer.cards, flipIdx);
+    $('dealerCards').innerHTML = cardsHtml('dealer', room.dealer.cards);
     const dv = room.dealer.value;
-    $('dealerValue').classList.toggle('hidden', !room.dealer.cards.length);
-    $('dealerValue').className = 'val' + (dv > 21 ? ' bust' : '') + (room.dealer.cards.length ? '' : ' hidden');
+    const showDv = room.dealer.cards.length && handLanded('dealer');
+    $('dealerValue').className = 'val' + (dv > 21 ? ' bust' : '') + (showDv ? '' : ' hidden');
     $('dealerValue').textContent = dv;
 
     // seats
-    const mySeat = mine ? mine.seat : 0;
-    const bySlot = new Array(5).fill(null);
-    for (const p of room.players) bySlot[(p.seat - mySeat + 2 + 5) % 5] = p;
+    const bySlot = seatOrder();
     $('seats').innerHTML = bySlot.map((p, slot) => seatHtml(p, slot, p && p.id === me.id)).join('');
     $('seats').querySelectorAll('[data-invite]').forEach((b) => (b.onclick = invite));
-    animateFromShoe();
+    aimFromShoe();
 
     // controls
-    const myTurn = room.phase === 'playing' && room.turn === me.id;
+    const myTurn = room.phase === 'playing' && room.turn === me.id && !busy;
     const betting = room.phase === 'betting' && !!mine;
     $('betControls').classList.toggle('hidden', !betting);
     $('actionControls').classList.toggle('hidden', !myTurn);

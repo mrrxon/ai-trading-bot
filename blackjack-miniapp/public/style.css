@@ -125,15 +125,33 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 /* ---------- cards ---------- */
+/* .card (joy) > .fly (uchish) > .cardin (aylanish) > .face.front / .face.back */
 .card {
   --w: 13cqw;
-  width: var(--w); height: calc(var(--w) * 1.4); border-radius: calc(var(--w) * .1);
-  background: linear-gradient(160deg, #fff 0%, #f1ede4 100%); color: #161616;
-  box-shadow: 0 1px 1px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.35);
-  position: relative; flex: none; font-family: Georgia, "Times New Roman", serif;
+  width: var(--w); height: calc(var(--w) * 1.4);
+  position: relative; flex: none; perspective: 600px; color: #161616;
+  font-family: Georgia, "Times New Roman", serif;
 }
 .card.big { --w: 64px; }
 .card.red { color: var(--red); }
+.fly, .cardin { position: absolute; inset: 0; }
+.cardin { transform-style: preserve-3d; }
+.cardin.down { transform: rotateY(180deg); }
+.face {
+  position: absolute; inset: 0; border-radius: calc(var(--w) * .1);
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  box-shadow: 0 1px 1px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.35);
+}
+.face.front { background: linear-gradient(160deg, #fff 0%, #f1ede4 100%); }
+.face.back {
+  transform: rotateY(180deg);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 3px, rgba(255,255,255,.15) 3px 4px),
+    repeating-linear-gradient(-45deg, transparent 0 3px, rgba(255,255,255,.15) 3px 4px),
+    linear-gradient(160deg, #b3222e, #7d1018);
+  border: calc(var(--w) * .07) solid #f6f1e6;
+}
+.face.back.static { transform: none; }
 .card .corner {
   position: absolute; top: 4%; left: 7%; display: flex; flex-direction: column; align-items: center;
   font-weight: 700; font-size: calc(var(--w) * .27); line-height: .95; letter-spacing: -1px;
@@ -144,23 +162,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: calc(var(--w) * .5); padding-top: 6%;
 }
-.card.face .pip { font-size: calc(var(--w) * .42); font-weight: 700; }
-.card.back {
-  background:
-    repeating-linear-gradient(45deg, transparent 0 3px, rgba(255,255,255,.15) 3px 4px),
-    repeating-linear-gradient(-45deg, transparent 0 3px, rgba(255,255,255,.15) 3px 4px),
-    linear-gradient(160deg, #b3222e, #7d1018);
-  border: calc(var(--w) * .07) solid #f6f1e6;
-}
+.card.face-card .pip { font-size: calc(var(--w) * .42); font-weight: 700; }
 .cards { display: flex; justify-content: center; }
 .cards .card + .card { margin-left: calc(var(--w) * -.55); }
-.card.deal { animation: deal .42s cubic-bezier(.2,.8,.25,1) both; }
-@keyframes deal {
-  from { transform: translate(var(--fx, 40cqw), var(--fy, -40cqw)) rotate(-30deg) scale(.7); opacity: .4; }
-  to { transform: none; opacity: 1; }
+.fly.deal { animation: fly .48s cubic-bezier(.2,.75,.25,1) both; }
+@keyframes fly {
+  0%   { transform: translate(var(--fx, 40cqw), var(--fy, -40cqw)) rotate(-30deg) scale(.8); opacity: 0; }
+  12%  { opacity: 1; }
+  80%  { transform: translate(0, -3px) rotate(2deg) scale(1.03); }
+  100% { transform: none; opacity: 1; }
 }
-.card.flip { animation: flip .4s ease-out; }
-@keyframes flip { 0% { transform: rotateY(90deg); } 100% { transform: none; } }
+.cardin.flip { animation: flipUp .36s ease-out both; }
+@keyframes flipUp { from { transform: rotateY(180deg); } to { transform: rotateY(0); } }
 
 .val {
   display: inline-block; min-width: 7cqw; padding: .4cqw 1.6cqw; border-radius: 999px;

@@ -13,8 +13,8 @@
     <section id="lobby" class="screen">
       <div class="lobby-felt">
         <div class="logo-cards">
-          <div class="card big"><span class="corner">A<i>♠</i></span><span class="pip">♠</span></div>
-          <div class="card big red"><span class="corner">K<i>♥</i></span><span class="pip">♥</span></div>
+          <div class="card big"><div class="face front"><span class="corner">A<i>♠</i></span><span class="pip">♠</span></div></div>
+          <div class="card big red"><div class="face front"><span class="corner">K<i>♥</i></span><span class="pip">♥</span></div></div>
         </div>
         <h1>BLACKJACK</h1>
         <div class="pill balance"><span class="chip-dot"></span><b id="lobbyBalance">—</b></div>
@@ -46,13 +46,13 @@
                 <path id="arc2" d="M 21 30 A 29 29 0 0 0 79 30" />
               </defs>
               <text class="print-main"><textPath href="#arc1" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text>
-              <text class="print-sub"><textPath href="#arc2" startOffset="50%" text-anchor="middle">DEALER MUST STAND ON 17</textPath></text>
+              <text class="print-sub"><textPath href="#arc2" startOffset="50%" text-anchor="middle">DEALER PLAYS TO WIN</textPath></text>
             </svg>
 
             <div class="tray" aria-hidden="true">
               <i class="c500"></i><i class="c100"></i><i class="c25"></i><i class="c10"></i><i class="c5"></i><i class="c25"></i><i class="c100"></i><i class="c500"></i>
             </div>
-            <div id="shoe" class="shoe" aria-hidden="true"><div class="card back"></div></div>
+            <div id="shoe" class="shoe" aria-hidden="true"><div class="card"><div class="face back static"></div></div></div>
             <div class="discard" aria-hidden="true"></div>
 
             <div class="dealer">

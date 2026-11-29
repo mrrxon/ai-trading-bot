@@ -366,19 +366,40 @@ class Room {
     this.setTimer(0);
     const needsPlay = this.players.some((p) => p.status === 'stand');
     const step = () => {
-      const { total, soft } = handValue(this.dealer);
-      // Diler 17 da to'xtaydi (soft 17 da ham — S17 qoidasi)
-      if (needsPlay && total < 17) {
+      if (needsPlay && this.dealerShouldHit()) {
         this.dealer.push(this.shoe.draw());
         this.emit();
         this.timer = setTimeout(step, this.timing.dealerStep);
       } else {
-        void soft;
         this.finishRound();
       }
     };
     this.emit();
     this.timer = setTimeout(step, this.timing.dealerStep);
+  }
+
+  /**
+   * Diler vaziyatga qarab o'ynaydi:
+   *  - 17 dan kam bo'lsa — har doim oladi;
+   *  - 21 da — hech qachon olmaydi;
+   *  - 17..20 da — hozir to'xtasa stoldagi tikishlar bo'yicha pul YUTQAZSA
+   *    (ochkosi yuqori o'yinchilarning tikishi yutayotganlarinikidan ko'p),
+   *    tavakkal qilib yana karta oladi; aks holda to'xtaydi.
+   * Faqat "stand" holatidagi qo'llar hisobga olinadi: bust/blackjack
+   * natijasi dilerning keyingi kartasiga bog'liq emas.
+   */
+  dealerShouldHit() {
+    const { total } = handValue(this.dealer);
+    if (total < 17) return true;
+    if (total >= 21) return false;
+    let net = 0; // diler hozir to'xtasa: + yutadi, - yutqazadi
+    for (const p of this.players) {
+      if (p.status !== 'stand') continue;
+      const pv = handValue(p.cards).total;
+      if (pv > total) net -= p.bet;
+      else if (pv < total) net += p.bet;
+    }
+    return net < 0;
   }
 
   finishRound() {
