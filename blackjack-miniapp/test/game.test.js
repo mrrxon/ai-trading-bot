@@ -73,7 +73,7 @@ test('bust loses, double doubles bet, multiplayer turn order', async () => {
   assert.strictEqual(room.phase, 'playing');
   assert.throws(() => room.hit('b'), /navbatingiz emas/);
   room.hit('a'); // 16 + K = bust
-  assert.strictEqual(room.players[0].status, 'bust');
+  assert.strictEqual(room.players[0].hands[0].status, 'bust');
   assert.strictEqual(room.turn ?? room.currentPlayer().id, 'b');
   room.double('b'); // 5+6+9 = 20
   await new Promise((r) => setTimeout(r, 30));
@@ -159,5 +159,52 @@ test('turn timeout auto-stands', async () => {
   room.ready('a');
   await new Promise((r) => setTimeout(r, 60));
   assert.notStrictEqual(room.phase, 'playing');
+  room.destroy();
+});
+
+test('split: two hands, each settled separately', async () => {
+  // a: 8,8 ; dealer 10,10 ; split -> hand1 gets 3 (11), hand2 gets 10 (18); hand1 hits 10 -> 21
+  // dealer 20: one hand +100, other -100 -> net 0 -> dealer stands (deterministic)
+  const { room, wallet } = riggedRoom([C('8'), C('10'), C('8', '♥'), C('10', '♦'), C('3'), C('10'), C('10')]);
+  room.join({ id: 'a', name: 'A' });
+  room.placeBet('a', 100);
+  room.ready('a');
+  assert.ok(room.publicState().can.split);
+  room.split('a');
+  assert.strictEqual(wallet.get('a'), 800);
+  const p = room.players[0];
+  assert.strictEqual(p.hands.length, 2);
+  assert.strictEqual(p.handIndex, 0);
+  room.hit('a'); // 8+3+10 = 21 -> auto stand, moves to hand 2
+  assert.strictEqual(p.handIndex, 1);
+  room.stand('a'); // 8+10 = 18
+  await new Promise((r) => setTimeout(r, 30));
+  assert.strictEqual(room.phase, 'results');
+  assert.strictEqual(room.dealer.length, 2);
+  assert.deepStrictEqual(p.hands.map((h) => h.result), ['win', 'lose']);
+  assert.strictEqual(wallet.get('a'), 1000);
+});
+
+test('split aces get one card each; 21 after split is not blackjack', async () => {
+  const { room, wallet } = riggedRoom([C('A'), C('10'), C('A', '♥'), C('9'), C('K'), C('5')]);
+  room.join({ id: 'a', name: 'A' });
+  room.placeBet('a', 100);
+  room.ready('a');
+  room.split('a');
+  await new Promise((r) => setTimeout(r, 30));
+  const p = room.players[0];
+  assert.strictEqual(room.dealer.length, 2);
+  // A+K = 21 (win 1:1, not 3:2), A+5 = 16 vs dealer 19 -> lose
+  assert.deepStrictEqual(p.hands.map((h) => h.result), ['win', 'lose']);
+  assert.strictEqual(wallet.get('a'), 1000);
+});
+
+test('split is refused for different values or without chips', () => {
+  const { room } = riggedRoom([C('8'), C('10'), C('9'), C('7')]);
+  room.join({ id: 'a', name: 'A' });
+  room.placeBet('a', 10);
+  room.ready('a');
+  assert.ok(!room.publicState().can.split);
+  assert.throws(() => room.split('a'), /bir xil/);
   room.destroy();
 });

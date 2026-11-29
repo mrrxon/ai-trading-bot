@@ -5,7 +5,7 @@
   if (tg) {
     tg.ready();
     tg.expand();
-    try { tg.setHeaderColor('#0b0f0d'); tg.setBackgroundColor('#0b0f0d'); } catch {}
+    try { tg.setHeaderColor('#05060f'); tg.setBackgroundColor('#05060f'); } catch {}
   }
 
   const $ = (id) => document.getElementById(id);
@@ -166,6 +166,7 @@
   $('hitBtn').onclick = () => { haptic('light'); sendMsg('hit'); };
   $('standBtn').onclick = () => { haptic('light'); sendMsg('stand'); };
   $('doubleBtn').onclick = () => { haptic('medium'); sendMsg('double'); };
+  $('splitBtn').onclick = () => { haptic('medium'); sendMsg('split'); };
 
   // ---------- rendering ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -196,13 +197,19 @@
       anim.round = room.round;
     }
     // stol tartibida: chapdan o'ngga, keyin diler
-    const hands = seatOrder().filter((p) => p && p.cards.length).map((p) => ({ key: 'p' + p.id, cards: p.cards }));
+    const hands = [];
+    for (const p of seatOrder()) {
+      if (p) p.hands.forEach((h, hi) => h.cards.length && hands.push({ key: handKey(p, hi), cards: h.cards }));
+    }
     hands.push({ key: 'dealer', cards: room.dealer.cards });
 
     const fresh = [];
     hands.forEach((h, order) => {
       let known = anim.hands[h.key] || [];
       if (h.cards.length < known.length) known = [];
+      // split: qo'ldagi karta almashgan bo'lsa, shu joydan boshlab yangi deb hisoblaymiz
+      const bad = known.findIndex((k, i) => k.id !== cardId(h.cards[i]) && !(k.hidden && h.cards[i]) );
+      if (bad >= 0) known = known.slice(0, bad);
       anim.hands[h.key] = known;
       known.forEach((k, i) => {
         if (k.hidden && !h.cards[i].hidden) {
@@ -211,13 +218,14 @@
           if (anim.ready) anim.tail += FLIP + 150;
         }
       });
-      for (let i = known.length; i < h.cards.length; i++) fresh.push({ key: h.key, i, order, hidden: !!h.cards[i].hidden });
+      known.forEach((k, i) => (k.id = cardId(h.cards[i])));
+      for (let i = known.length; i < h.cards.length; i++) fresh.push({ key: h.key, i, order, hidden: !!h.cards[i].hidden, id: cardId(h.cards[i]) });
     });
     fresh.sort((a, b) => a.i - b.i || a.order - b.order);
     for (const f of fresh) {
       const at = anim.ready ? anim.tail : -Infinity;
       if (anim.ready) anim.tail += STAGGER;
-      anim.hands[f.key][f.i] = { at, flipAt: f.hidden ? null : at + FLY * 0.55, hidden: f.hidden };
+      anim.hands[f.key][f.i] = { at, flipAt: f.hidden ? null : at + FLY * 0.55, hidden: f.hidden, id: f.id };
     }
     anim.ready = true;
 
@@ -230,6 +238,8 @@
     if (end > now) anim.timer = setTimeout(() => room && renderTable(), end - now + 30);
   }
 
+  const handKey = (p, hi) => `p${p.id}_${hi}`;
+  const cardId = (c) => (c.hidden ? '?' : c.r + c.s);
   const isBusy = () => performance.now() < anim.busyUntil;
   function handLanded(key) {
     const now = performance.now();
@@ -268,19 +278,18 @@
     return `<div class="stack">${inner}<span class="bet-amt">${amount}</span></div>`;
   }
 
-  function valueBadge(p) {
-    if (!p.value) return '';
-    const t = p.value.total;
-    if (p.status === 'blackjack' || p.result === 'blackjack') return '<span class="val bj">21</span>';
-    const txt = p.value.soft && t < 21 && p.status === 'playing' ? `${t - 10}/${t}` : t;
+  function valueBadge(h) {
+    const t = h.value.total;
+    if (h.status === 'blackjack') return '<span class="val bj">BJ</span>';
+    const txt = h.value.soft && t < 21 && h.status === 'playing' ? `${t - 10}/${t}` : t;
     return `<span class="val${t > 21 ? ' bust' : ''}">${txt}</span>`;
   }
 
-  function resultBadge(p) {
-    if (!p.result) return '';
-    const net = p.payout - p.bet;
-    const txt = p.result === 'push' ? '=' : (net > 0 ? '+' : '−') + Math.abs(net);
-    return `<div class="res ${p.result}">${p.result === 'blackjack' ? 'BJ ' : ''}${txt}</div>`;
+  function resultBadge(h) {
+    if (!h.result) return '';
+    const net = h.payout - h.bet;
+    const txt = h.result === 'push' ? '=' : (net > 0 ? '+' : '−') + Math.abs(net);
+    return `<div class="res ${h.result}">${txt}</div>`;
   }
 
   // 5 o'rin stol yoyi bo'ylab (chapdan o'ngga); o'yinchi doim o'rtada
@@ -295,14 +304,20 @@
   function seatHtml(p, slot, mine) {
     const pos = slotPos(slot);
     const style = `left:${pos.x}%;top:${pos.y / 1.2}%`;
-    if (!p) return `<div class="seat empty" style="${style}"><button class="spot" data-invite>+</button></div>`;
+    if (!p) return `<div class="seat empty" style="${style}"><button class="spot" data-invite aria-label="Taklif">+</button></div>`;
     const busy = isBusy();
-    const landed = handLanded('p' + p.id);
     const turn = room.turn === p.id && !busy;
     const showRing = (room.phase === 'playing' && turn) || (room.phase === 'betting' && room.deadline && !p.ready);
     const cls = ['seat', mine ? 'me' : '', turn ? 'turn' : '', p.connected ? '' : 'offline'].join(' ');
+    const multi = p.hands.length > 1;
+    const hands = p.hands.map((h, hi) => {
+      const key = handKey(p, hi);
+      const active = turn && multi && room.turnHand === hi;
+      return `<div class="hand${active ? ' active' : ''}">${busy ? '' : resultBadge(h)}` +
+        `<div class="cards">${cardsHtml(key, h.cards)}</div>${handLanded(key) ? valueBadge(h) : ''}</div>`;
+    }).join('');
     return `<div class="${cls}" style="${style}">
-      <div class="hand">${busy ? '' : resultBadge(p)}<div class="cards">${cardsHtml('p' + p.id, p.cards)}</div>${landed ? valueBadge(p) : ''}</div>
+      <div class="hands${multi ? ' split' : ''}">${hands}</div>
       <div class="spot">${showRing ? RING : ''}${p.bet ? stackHtml(p.bet) : ''}</div>
       ${room.phase === 'betting' && p.ready ? '<div class="ok">✓</div>' : ''}
       <div class="tag">${esc(p.name)}</div>
@@ -365,8 +380,9 @@
     $('betControls').classList.toggle('hidden', !betting);
     $('actionControls').classList.toggle('hidden', !myTurn);
     if (myTurn) {
-      $('doubleBtn').disabled = !(mine.cards.length === 2 && balance >= mine.bet);
-      const key = room.round + ':' + mine.cards.length;
+      $('doubleBtn').disabled = !(room.can && room.can.double);
+      $('splitBtn').classList.toggle('hidden', !(room.can && room.can.split));
+      const key = room.round + ':' + room.turnHand + ':' + mine.hands.map((h) => h.cards.length).join();
       if (lastTurnKey !== key) { haptic('medium'); lastTurnKey = key; }
     }
     if (betting) {

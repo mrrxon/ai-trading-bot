@@ -113,6 +113,9 @@ function createServer(options = {}) {
     double(ws, c) {
       current(c).double(c.user.id);
     },
+    split(ws, c) {
+      current(c).split(c.user.id);
+    },
     bonus(ws, c) {
       const room = c.roomId && rooms.get(c.roomId);
       const p = room && room.getPlayer(c.user.id);

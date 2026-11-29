@@ -55,7 +55,7 @@ function startBot({ token, webAppUrl, log = console }) {
         text:
           'Qoidalar:\n• Maqsad — 21 ga diler'
           + 'dan yaqinroq bo\'lish, oshirib yubormasdan\n• Hit — karta olish, Stand — to\'xtash, '
-          + 'Double — tikishni 2x qilib bitta karta olish\n• Blackjack (A + 10) 3:2 to\'laydi\n'
+          + 'Double — tikishni 2x qilib bitta karta olish, Split — bir xil 2 kartani ikki qo\'lga bo\'lish\n• Blackjack (A + 10) 3:2 to\'laydi\n'
           + '• Chiplar virtual, haqiqiy pul emas.',
       });
     }

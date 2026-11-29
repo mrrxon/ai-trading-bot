@@ -3,56 +3,71 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05060f" />
   <title>Blackjack</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-halo" aria-hidden="true"></div>
+
   <div id="app">
     <!-- LOBBY -->
     <section id="lobby" class="screen">
-      <div class="lobby-felt">
-        <div class="logo-cards">
+      <div class="hero">
+        <div class="eyebrow"><span class="pulse"></span>MULTIPLAYER</div>
+        <div class="hero-cards">
           <div class="card big"><div class="face front"><span class="corner">A<i>♠</i></span><span class="pip">♠</span></div></div>
           <div class="card big red"><div class="face front"><span class="corner">K<i>♥</i></span><span class="pip">♥</span></div></div>
         </div>
-        <h1>BLACKJACK</h1>
-        <div class="pill balance"><span class="chip-dot"></span><b id="lobbyBalance">—</b></div>
+        <h1 class="title grad">Blackjack</h1>
       </div>
-      <button id="createBtn" class="btn gold big" disabled>Yangi stol</button>
+      <div class="panel balance-box">
+        <span class="mono-label">Balans</span>
+        <b id="lobbyBalance" class="num">—</b>
+      </div>
+      <button id="createBtn" class="btn primary big" disabled>Yangi stol</button>
       <div class="join-row">
         <input id="codeInput" maxlength="5" placeholder="KOD" autocomplete="off" autocapitalize="characters" />
-        <button id="joinBtn" class="btn" disabled>Kirish</button>
+        <button id="joinBtn" class="btn ghost" disabled>Kirish</button>
       </div>
-      <button id="bonusBtn" class="btn ghost hidden">🎁 +1000</button>
-      <div id="connDot" class="conn-dot" title="connection"></div>
+      <button id="bonusBtn" class="btn ghost big hidden">🎁 +1000</button>
+      <div id="connDot" class="conn-dot"></div>
     </section>
 
     <!-- TABLE -->
     <section id="table" class="screen hidden">
       <header class="topbar">
-        <button id="leaveBtn" class="icon-btn" aria-label="Chiqish">‹</button>
+        <button id="leaveBtn" class="icon-btn" aria-label="Chiqish">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
         <button id="roomCode" class="pill code">-----</button>
-        <button id="shareBtn" class="icon-btn" aria-label="Taklif">＋👤</button>
-        <div class="pill balance"><span class="chip-dot"></span><b id="tableBalance">—</b></div>
+        <button id="shareBtn" class="icon-btn" aria-label="Taklif">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+        </button>
+        <div class="pill balance"><span class="coin"></span><b id="tableBalance" class="num">—</b></div>
       </header>
 
       <div class="table-wrap">
-        <div class="rail">
+        <div class="table-edge">
           <div id="felt" class="felt">
             <svg class="felt-print" viewBox="0 0 100 120" aria-hidden="true">
               <defs>
                 <path id="arc1" d="M 26 30 A 24 24 0 0 0 74 30" />
                 <path id="arc2" d="M 21 30 A 29 29 0 0 0 79 30" />
               </defs>
-              <text class="print-main"><textPath href="#arc1" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text>
+              <text class="print-main"><textPath href="#arc1" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3:2</textPath></text>
               <text class="print-sub"><textPath href="#arc2" startOffset="50%" text-anchor="middle">DEALER PLAYS TO WIN</textPath></text>
             </svg>
 
             <div class="tray" aria-hidden="true">
-              <i class="c500"></i><i class="c100"></i><i class="c25"></i><i class="c10"></i><i class="c5"></i><i class="c25"></i><i class="c100"></i><i class="c500"></i>
+              <i class="c500"></i><i class="c100"></i><i class="c25"></i><i class="c10"></i><i class="c25"></i><i class="c100"></i><i class="c500"></i>
             </div>
-            <div id="shoe" class="shoe" aria-hidden="true"><div class="card"><div class="face back static"></div></div></div>
+            <div id="shoe" class="shoe" aria-hidden="true"><i></i><i></i><i></i></div>
             <div class="discard" aria-hidden="true"></div>
 
             <div class="dealer">
@@ -67,19 +82,24 @@
 
       <footer class="controls">
         <div id="betControls" class="bet-controls hidden">
-          <button id="clearBetBtn" class="round-btn" aria-label="Tozalash">↺</button>
+          <button id="clearBetBtn" class="icon-btn round" aria-label="Tozalash">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
           <div class="chips">
-            <button class="chip c10" data-amount="10">10</button>
-            <button class="chip c25" data-amount="25">25</button>
-            <button class="chip c100" data-amount="100">100</button>
-            <button class="chip c500" data-amount="500">500</button>
+            <button class="chip c10" data-amount="10"><span>10</span></button>
+            <button class="chip c25" data-amount="25"><span>25</span></button>
+            <button class="chip c100" data-amount="100"><span>100</span></button>
+            <button class="chip c500" data-amount="500"><span>500</span></button>
           </div>
-          <button id="readyBtn" class="round-btn go" aria-label="Tarqatish">▶</button>
+          <button id="readyBtn" class="icon-btn round go" aria-label="Tarqatish">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
+          </button>
         </div>
         <div id="actionControls" class="actions hidden">
-          <button id="doubleBtn" class="act"><span class="ico">2×</span><small>DOUBLE</small></button>
-          <button id="hitBtn" class="act hit"><span class="ico">＋</span><small>HIT</small></button>
-          <button id="standBtn" class="act stand"><span class="ico">✋</span><small>STAND</small></button>
+          <button id="splitBtn" class="btn ghost">Split</button>
+          <button id="doubleBtn" class="btn ghost">Double</button>
+          <button id="standBtn" class="btn ghost">Stand</button>
+          <button id="hitBtn" class="btn primary">Hit</button>
         </div>
       </footer>
     </section>

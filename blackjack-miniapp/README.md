@@ -5,7 +5,7 @@ real vaqtda (WebSocket) o'ynaladi. Barcha o'yin mantiqi serverda — mijoz faqat
 
 ## Imkoniyatlar
 - Stol yaratish, 5 harfli kod yoki Telegram havolasi orqali do'stlarni taklif qilish
-- Hit / Stand / Double, Blackjack 3:2, diler 17 gacha oladi, 17–20 da esa stoldagi tikishlarga qarab: yutqazayotgan bo'lsa tavakkal qilib yana oladi, dilerning yopiq kartasini tekshirish (peek)
+- Hit / Stand / Double / **Split** (bir xil qiymatli 2 karta, 4 qo'lgacha; tuzlarga bittadan karta), Blackjack 3:2, diler 17 gacha oladi, 17–20 da esa stoldagi tikishlarga qarab: yutqazayotgan bo'lsa tavakkal qilib yana oladi, dilerning yopiq kartasini tekshirish (peek)
 - 6 kolodali "shoe", kriptografik aralashtirish, 75% dan keyin qayta aralashtirish
 - Tikish (15 s) va navbat (25 s) taymerlari, vaqt tugasa avtomatik Stand
 - Telegram `initData` imzosi serverda tekshiriladi (soxta foydalanuvchi kira olmaydi)
