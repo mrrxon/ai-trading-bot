@@ -74,3 +74,11 @@ BOT_TOKEN='BOTFATHER_TOKENINGIZ' bash hetzner.sh
 Skript Node.js 22, Caddy (avtomatik HTTPS), systemd xizmatini o'rnatadi. Domen bo'lmasa
 `<ip>.sslip.io` manzili ishlatiladi. O'z domeningiz uchun: `DOMAIN=bj.example.com BOT_TOKEN=... bash hetzner.sh`.
 Yangilash uchun skriptni qayta ishga tushiring (token qayta so'ralmaydi).
+
+## Admin: chip qo'shish
+`.env` da `ADMIN_IDS=<sizning Telegram ID>` bo'lsa, botga shaxsiy chatda yozing:
+- `/give 100000` — o'zingizga 100 000 chip
+- `/give 1374649202 100000` — boshqa o'yinchiga (Telegram ID bo'yicha)
+- `/balans` yoki `/balans ID` — balansni ko'rish
+
+Admin bo'lmagan foydalanuvchiga bot uning ID'sini aytadi (ID'ni bilish uchun qulay).

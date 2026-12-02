@@ -6,6 +6,7 @@
 # Ixtiyoriy:
 #   DOMAIN=blackjack.example.com   — o'z domeningiz (A yozuvi server IP'siga qaragan bo'lsin)
 #                                    berilmasa, <ip>.sslip.io ishlatiladi (domen shart emas)
+#   ADMIN_IDS=123,456              — botda /give va /balans ishlata oladigan Telegram ID'lar
 #   REPO_URL=...  BRANCH=...       — boshqa repo/branch
 #
 # Skriptni qayta ishga tushirish xavfsiz: kodni yangilaydi va xizmatni qayta yoqadi.
@@ -23,6 +24,9 @@ if [ -z "${BOT_TOKEN:-}" ] && [ -f "$APP_DIR/app/.env" ]; then
   BOT_TOKEN="$(grep '^BOT_TOKEN=' "$APP_DIR/app/.env" | cut -d= -f2-)"
 fi
 [ -n "${BOT_TOKEN:-}" ] || { echo "BOT_TOKEN kerak: BOT_TOKEN='...' bash hetzner.sh"; exit 1; }
+if [ -z "${ADMIN_IDS:-}" ] && [ -f "$APP_DIR/app/.env" ]; then
+  ADMIN_IDS="$(grep '^ADMIN_IDS=' "$APP_DIR/app/.env" | cut -d= -f2- || true)"
+fi
 
 if [ -z "${DOMAIN:-}" ]; then
   IP="$(curl -4 -fsS https://api.ipify.org || hostname -I | awk '{print $1}')"
@@ -68,6 +72,7 @@ WEBAPP_URL=https://$DOMAIN
 PORT=$PORT
 DEV_MODE=0
 START_BALANCE=1000
+ADMIN_IDS=${ADMIN_IDS:-}
 EOF
 chmod 600 "$APP_DIR/app/.env"
 mkdir -p "$APP_DIR/app/data"

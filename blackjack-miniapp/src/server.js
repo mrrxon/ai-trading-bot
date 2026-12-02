@@ -206,6 +206,14 @@ function createServer(options = {}) {
     server,
     wallet,
     rooms,
+    /** Balans tashqaridan (masalan, admin /give) o'zgarganda foydalanuvchi ekranini yangilash */
+    refreshUser(userId) {
+      const id = String(userId);
+      for (const room of rooms.values()) if (room.getPlayer(id)) room.emit();
+      for (const [ws, c] of clients) {
+        if (c.user.id === id && !c.roomId) send(ws, { type: 'balance', balance: wallet.get(id) });
+      }
+    },
     setBot(b) {
       bot = b;
     },
@@ -229,7 +237,14 @@ if (require.main === module) {
   // Render o'zi RENDER_EXTERNAL_URL beradi — WEBAPP_URL ni qo'lda kiritish shart emas
   const webAppUrl = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL;
   if (process.env.BOT_TOKEN && !webAppUrl) console.warn('WEBAPP_URL ko\'rsatilmagan — bot tugmalari ishlamaydi');
-  srv.setBot(startBot({ token: process.env.BOT_TOKEN, webAppUrl }));
+  const adminIds = String(process.env.ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  srv.setBot(startBot({
+    token: process.env.BOT_TOKEN,
+    webAppUrl,
+    wallet: srv.wallet,
+    adminIds,
+    onBalanceChange: (id) => srv.refreshUser(id),
+  }));
   const shutdown = () => {
     srv.close();
     process.exit(0);
